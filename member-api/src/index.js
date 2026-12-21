@@ -241,7 +241,8 @@ async function authenticate(request, env) {
 async function getCurrentUser(request, env, auth) {
   await autoLinkMemberByDisplayName(env, auth.lineUserId, auth.displayName, unixNow());
   const member = await env.DB.prepare(
-    `SELECT formal_name, support_amount, access_status, payment_status
+    `SELECT formal_name, support_amount, access_status, payment_status,
+            membership_started_at, membership_expires_at
      FROM members WHERE line_user_id = ? LIMIT 1`
   ).bind(auth.lineUserId).first();
   const pending = member ? null : await env.DB.prepare(
@@ -321,7 +322,8 @@ async function routeAdmin(request, env, url, auth) {
       ).all(),
       env.DB.prepare(
         `SELECT id, source_key, formal_name, tier_code, support_amount, access_status,
-                payment_status, line_user_id IS NOT NULL AS is_linked, updated_at
+                payment_status, line_user_id IS NOT NULL AS is_linked,
+                paid_at, membership_started_at, membership_expires_at, updated_at
          FROM members ORDER BY formal_name COLLATE NOCASE, id`
       ).all()
     ]);
@@ -443,7 +445,9 @@ async function reviewLinkRequest(request, env, auth, requestId, action) {
 
 async function updateMember(request, env, auth, memberId) {
   const existing = await env.DB.prepare(
-    "SELECT tier_code, access_status, payment_status FROM members WHERE id = ?"
+    `SELECT tier_code, access_status, payment_status, paid_at,
+            membership_started_at, membership_expires_at
+     FROM members WHERE id = ?`
   ).bind(memberId).first();
   if (!existing) return json({ error: "找不到這位會員。" }, 404, request, env);
 
@@ -468,14 +472,42 @@ async function updateMember(request, env, auth, memberId) {
     return json({ error: "開通狀態不正確。" }, 400, request, env);
   }
 
+  const now = unixNow();
+  let paidAt = existing.paid_at;
+  let membershipStartedAt = existing.membership_started_at;
+  let membershipExpiresAt = existing.membership_expires_at;
+  if (paymentStatus === "paid" && existing.payment_status !== "paid") {
+    paidAt = now;
+    membershipStartedAt = now;
+    membershipExpiresAt = addYearsUnix(now, tierYears(tierCode));
+  } else if (paymentStatus === "pending") {
+    paidAt = null;
+    membershipStartedAt = null;
+    membershipExpiresAt = null;
+  }
+
   await env.DB.prepare(
-    `UPDATE members SET tier_code = ?, support_amount = ?, access_status = ?, payment_status = ?, updated_at = ?
+    `UPDATE members
+     SET tier_code = ?, support_amount = ?, access_status = ?, payment_status = ?,
+         paid_at = ?, membership_started_at = ?, membership_expires_at = ?, updated_at = ?
      WHERE id = ?`
-  ).bind(tierCode, defaults.supportAmount, accessStatus, paymentStatus, unixNow(), memberId).run();
+  ).bind(
+    tierCode,
+    defaults.supportAmount,
+    accessStatus,
+    paymentStatus,
+    paidAt,
+    membershipStartedAt,
+    membershipExpiresAt,
+    now,
+    memberId
+  ).run();
   await audit(env, auth.lineUserId, "member.update", "member", memberId, {
     tierCode,
     accessStatus,
-    paymentStatus
+    paymentStatus,
+    membershipStartedAt,
+    membershipExpiresAt
   });
   return json({ ok: true }, 200, request, env);
 }
@@ -494,7 +526,10 @@ function publicMembership(member, pending) {
       : { state: "link_required" };
   }
   if (member.access_status === "active") {
-    return { state: "active", formalName: member.formal_name };
+    const result = { state: "active", formalName: member.formal_name };
+    if (Number(member.membership_started_at) > 0) result.startsAt = Number(member.membership_started_at);
+    if (Number(member.membership_expires_at) > 0) result.expiresAt = Number(member.membership_expires_at);
+    return result;
   }
   if (member.access_status === "payment_required") {
     return { state: "payment_required", formalName: member.formal_name, supportAmount: member.support_amount };
@@ -517,16 +552,30 @@ function toAdminMember(row) {
     sourceKey: row.source_key,
     formalName: row.formal_name,
     tierCode: row.tier_code,
+    tierLabel: row.tier_code === "FRANKINCENSE" ? "乳香會員" : "檸檬會員",
     supportAmount: row.support_amount,
     accessStatus: row.access_status,
     paymentStatus: row.payment_status,
     isLinked: Boolean(row.is_linked),
+    paidAt: row.paid_at,
+    startsAt: row.membership_started_at,
+    expiresAt: row.membership_expires_at,
     updatedAt: row.updated_at
   };
 }
 
 function tierDefaults(tierCode) {
   return TIER_DEFAULTS[tierCode] || null;
+}
+
+function tierYears(tierCode) {
+  return tierCode === "FRANKINCENSE" ? 3 : 1;
+}
+
+function addYearsUnix(timestamp, years) {
+  const date = new Date(Number(timestamp) * 1000);
+  date.setUTCFullYear(date.getUTCFullYear() + Number(years));
+  return Math.floor(date.getTime() / 1000);
 }
 
 function normalizeTier(value) {
@@ -685,11 +734,13 @@ function base64Url(bytes) {
 }
 
 export const __test = {
+  addYearsUnix,
   canAutoLinkCandidates,
   normalizeLineDisplayName,
   normalizeFormalName,
   normalizeTier,
   publicMembership,
+  tierYears,
   tierDefaults,
   toAdminMember
 };

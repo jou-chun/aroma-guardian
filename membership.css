@@ -53,6 +53,14 @@ tbody strong{color:var(--ink)}
 .notes article>span{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:#edf2ed;color:var(--sage);font-weight:900}
 .notes h3{margin-bottom:6px;font:800 1rem "Noto Serif TC","Songti TC",serif}
 .notes p{margin:0;color:var(--muted);font-size:.9rem}
+.payment-flow{margin-top:54px;border:1px solid var(--line);border-radius:28px;padding:38px;background:#fff;box-shadow:0 18px 50px #263a300d}
+.payment-flow .heading{margin-bottom:24px}
+.payment-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.payment-steps article{display:grid;grid-template-columns:44px 1fr;align-items:start;border-radius:20px;padding:22px;background:#f3f6f0;gap:13px}
+.payment-steps article>span{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:var(--sage);color:#fff;font-weight:900}
+.payment-steps h3{margin:2px 0 6px;font:800 1rem "Noto Serif TC","Songti TC",serif}
+.payment-steps p{margin:0;color:var(--muted);font-size:.9rem}
+.payment-privacy{margin:20px 0 0;border-left:3px solid var(--lemon);padding:10px 14px;background:#fffbea;color:#5d685f;font-size:.88rem}
 .line-note{display:grid;grid-template-columns:1fr auto;align-items:center;padding:38px;margin-top:54px;border-radius:28px;background:#263a30;color:#fff;gap:32px}
 .line-note .eyebrow{color:#b7caaa}
 .line-note h2{color:#fff}
@@ -62,5 +70,5 @@ footer{padding:30px 0;background:#1e2f27;color:#fff}
 footer .wrap{display:flex;justify-content:space-between;gap:20px}
 footer p{margin:0;color:#c7d3c8;font-size:.85rem}
 footer a{font-size:.85rem;font-weight:800}
-@media(max-width:800px){.hero-grid{grid-template-columns:1fr;gap:44px}.notes{grid-template-columns:1fr}.line-note{grid-template-columns:1fr}.line-note>a{justify-self:start}}
-@media(max-width:560px){.wrap{width:min(100% - 26px,1080px)}.nav{min-height:68px}.brand small{display:none}.nav>nav>a:first-child{display:none}.hero{padding:60px 0}.path article{padding:20px}.details{padding:68px 0}.table-wrap{border:0;background:transparent;box-shadow:none}table{min-width:0}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}tbody,tbody tr,tbody th,tbody td{display:block}tbody tr{padding:21px;margin-bottom:14px;border:1px solid var(--line);border-radius:20px;background:#fff}tbody th,tbody td{padding:8px 0;border:0}tbody td:before{display:block;margin-bottom:2px;color:var(--muted);font-size:.75rem;font-weight:800}tbody td:nth-child(2):before{content:"會員費"}tbody td:nth-child(3):before{content:"加入／晉升資格"}tbody td:nth-child(4):before{content:"會費使用方式"}tbody td:nth-child(5):before{content:"資格期間"}.line-note{padding:28px 22px}footer .wrap{flex-direction:column}}
+@media(max-width:800px){.hero-grid{grid-template-columns:1fr;gap:44px}.notes,.payment-steps{grid-template-columns:1fr}.line-note{grid-template-columns:1fr}.line-note>a{justify-self:start}}
+@media(max-width:560px){.wrap{width:min(100% - 26px,1080px)}.nav{min-height:68px}.brand small{display:none}.nav>nav>a:first-child{display:none}.hero{padding:60px 0}.path article{padding:20px}.details{padding:68px 0}.table-wrap{border:0;background:transparent;box-shadow:none}table{min-width:0}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}tbody,tbody tr,tbody th,tbody td{display:block}tbody tr{padding:21px;margin-bottom:14px;border:1px solid var(--line);border-radius:20px;background:#fff}tbody th,tbody td{padding:8px 0;border:0}tbody td:before{display:block;margin-bottom:2px;color:var(--muted);font-size:.75rem;font-weight:800}tbody td:nth-child(2):before{content:"會員費"}tbody td:nth-child(3):before{content:"加入／晉升資格"}tbody td:nth-child(4):before{content:"會費使用方式"}tbody td:nth-child(5):before{content:"資格期間"}.payment-flow{padding:28px 22px}.line-note{padding:28px 22px}footer .wrap{flex-direction:column}}

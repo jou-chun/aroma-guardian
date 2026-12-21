@@ -22,10 +22,14 @@
   const fragment = new URLSearchParams(location.hash.replace(/^#/, "").replace(/^member-login&?/, ""));
   const exchangeCode = fragment.get("code");
   loginError = fragment.get("login_error") || "";
-  if (exchangeCode || loginError || location.hash.startsWith("#member-login")) {
+  const memberHashRequested = location.hash === "#member" || location.hash === "#memberButton";
+  if (exchangeCode || loginError || location.hash.startsWith("#member-login") || memberHashRequested) {
     history.replaceState(null, "", `${location.pathname}${location.search}#member`);
     openMember(exchangeCode);
   }
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#member" || location.hash === "#memberButton") openMember();
+  });
 
   async function openMember(code = "") {
     code = typeof code === "string" ? code : "";
@@ -138,14 +142,15 @@
     status.dataset.state = membership.state;
 
     if (membership.state === "active") {
+      const expiry = formatDate(membership.expiresAt);
       status.append(
         element("b", "", "會員內容已開通"),
-        element("p", "", `${membership.formalName || "會員"}，歡迎回來。你的會員學習內容目前可正常使用。`)
+        element("p", "", `${membership.formalName || "會員"}，歡迎回來。你的會員學習內容目前可正常使用。${expiry ? ` 本期資格至 ${expiry}。` : ""}`)
       );
     } else if (membership.state === "payment_required") {
       status.append(
         element("b", "", "等待付款確認"),
-        element("p", "", `本次支持費為 NT$${Number(membership.supportAmount || 0).toLocaleString("zh-TW")}。管理員確認後會為你開通。`)
+        element("p", "", `本次會員費為 NT$${Number(membership.supportAmount || 0).toLocaleString("zh-TW")}。請依公告方式付款並保留紀錄，再通知管理員核對；確認後資格期間才開始計算。`)
       );
     } else if (membership.state === "pending_review") {
       status.append(
@@ -217,11 +222,15 @@
 
     const requests = Array.isArray(dashboard.pendingRequests) ? dashboard.pendingRequests : [];
     const members = Array.isArray(dashboard.members) ? dashboard.members : [];
+    const paidMembers = members.filter(member => member.paymentStatus === "paid");
+    const linkedMembers = members.filter(member => member.isLinked);
+    const unlinkedMembers = members.filter(member => !member.isLinked);
     const summary = element("div", "member-admin-summary");
     summary.append(
       summaryItem(requests.length, "待核對"),
-      summaryItem(members.filter(member => member.isLinked).length, "已綁定"),
-      summaryItem(members.filter(member => member.accessStatus === "payment_required").length, "待付款")
+      summaryItem(paidMembers.length, "已付款"),
+      summaryItem(linkedMembers.length, "已綁定"),
+      summaryItem(unlinkedMembers.length, "未綁定")
     );
     content.append(summary);
 
@@ -253,6 +262,12 @@
       admin.append(list);
     }
 
+    admin.append(
+      buildMemberTable("已付款名單", paidMembers, "目前沒有已付款會員。"),
+      buildMemberTable("已綁定 LINE 名單", linkedMembers, "目前沒有已綁定 LINE 的會員。"),
+      buildMemberTable("尚未綁定 LINE 名單", unlinkedMembers, "目前所有會員都已完成 LINE 綁定。")
+    );
+
     content.append(admin);
     const actions = element("div", "member-actions");
     const back = element("button", "member-secondary", "返回會員中心");
@@ -260,6 +275,45 @@
     back.addEventListener("click", () => openMember());
     actions.append(back);
     content.append(actions);
+  }
+
+  function buildMemberTable(title, members, emptyMessage) {
+    const section = element("section", "member-admin-section");
+    const heading = element("div", "member-admin-section-head");
+    heading.append(element("h3", "", title), element("span", "", `${members.length} 人`));
+    section.append(heading);
+    if (!members.length) {
+      section.append(note(emptyMessage));
+      return section;
+    }
+
+    const table = element("div", "member-admin-table");
+    table.setAttribute("role", "table");
+    table.setAttribute("aria-label", title);
+    const header = element("div", "member-admin-table-row member-admin-table-head");
+    header.setAttribute("role", "row");
+    ["會員姓名", "等級", "付款", "LINE", "資格到期"].forEach(label => {
+      const cell = element("b", "", label);
+      cell.setAttribute("role", "columnheader");
+      header.append(cell);
+    });
+    table.append(header);
+    members.forEach(member => {
+      const row = element("div", "member-admin-table-row");
+      row.setAttribute("role", "row");
+      const cells = [
+        element("span", "member-admin-name", member.formalName),
+        element("span", "", member.tierLabel || (Number(member.supportAmount) === 100 ? "乳香會員" : "檸檬會員")),
+        element("span", "", member.paymentStatus === "paid" ? "已付款" : `待付款 NT$${Number(member.supportAmount || 0).toLocaleString("zh-TW")}`),
+        element("span", "", member.isLinked ? "已綁定" : "未綁定"),
+        element("span", "", formatDate(member.expiresAt) || "尚未開始")
+      ];
+      cells.forEach(cell => cell.setAttribute("role", "cell"));
+      row.append(...cells);
+      table.append(row);
+    });
+    section.append(table);
+    return section;
   }
 
   function buildReviewCard(request, members) {
@@ -329,6 +383,13 @@
     const item = element("div");
     item.append(element("b", "", String(value)), element("span", "", label));
     return item;
+  }
+
+  function formatDate(value) {
+    const seconds = Number(value);
+    if (!Number.isFinite(seconds) || seconds <= 0) return "";
+    return new Intl.DateTimeFormat("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" })
+      .format(new Date(seconds * 1000));
   }
 
   async function exchange(code) {

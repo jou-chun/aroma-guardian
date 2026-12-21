@@ -34,6 +34,32 @@ test("一般會員取得的資料不包含後台分類或分類理由", () => {
   assert.equal("note" in result, false);
 });
 
+test("已付款會員只取得開始日與到期日，不洩漏後台欄位", () => {
+  const result = __test.publicMembership({
+    formal_name: "王小明",
+    support_amount: 100,
+    access_status: "active",
+    payment_status: "paid",
+    membership_started_at: 1797801600,
+    membership_expires_at: 1892419200
+  }, null);
+
+  assert.deepEqual(result, {
+    state: "active",
+    formalName: "王小明",
+    startsAt: 1797801600,
+    expiresAt: 1892419200
+  });
+});
+
+test("檸檬會員一年、乳香會員三年", () => {
+  assert.equal(__test.tierYears("LEMON"), 1);
+  assert.equal(__test.tierYears("FRANKINCENSE"), 3);
+  const start = Math.floor(Date.UTC(2026, 11, 21) / 1000);
+  assert.equal(new Date(__test.addYearsUnix(start, 1) * 1000).toISOString().slice(0, 10), "2027-12-21");
+  assert.equal(new Date(__test.addYearsUnix(start, 3) * 1000).toISOString().slice(0, 10), "2029-12-21");
+});
+
 test("尚未綁定與待審核狀態只回傳必要資訊", () => {
   assert.deepEqual(__test.publicMembership(null, null), { state: "link_required" });
   assert.deepEqual(__test.publicMembership(null, { formal_name: "林小香" }), {
