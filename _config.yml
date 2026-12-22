@@ -1,0 +1,9 @@
+exclude:
+  - oils.js
+  - seasonal.js
+  - animated-guide.js
+  - care-path.js
+  - acupoint-guide.js
+  - member-api
+  - HANDOFF.md
+  - 會員系統建置說明.md
