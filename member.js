@@ -104,7 +104,7 @@
     content.append(
       element("div", "member-kicker", "MEMBER ACCESS"),
       element("h2", "", "LINE 會員登入"),
-      element("p", "member-intro", "用 LINE 確認身分後，即可查看自己的開通狀態。第一次登入會自動比對會員名單中的 LINE 顯示名稱；名稱不同或重複時，才交由管理員核對。")
+      element("p", "member-intro", "用 LINE 確認身分後，即可查看自己的開通狀態。尚未綁定的帳號請等待管理員核對。")
     );
     if (message || loginError) {
       content.append(element("div", "member-error", message || loginErrorMessage(loginError)));
@@ -143,10 +143,41 @@
 
     if (membership.state === "active") {
       const expiry = formatDate(membership.expiresAt);
-      status.append(
-        element("b", "", "會員內容已開通"),
-        element("p", "", `${membership.formalName || "會員"}，歡迎回來。你的會員學習內容目前可正常使用。${expiry ? ` 本期資格至 ${expiry}。` : ""}`)
-      );
+      const read = element("button","member-primary","進入會員閱讀區");
+      const info = element("p","",expiry ? "會員期限至 " + expiry : "請確認會員期限");
+      read.onclick = async () => {
+        read.disabled = true;
+        info.textContent = "正在核對閱讀資格…";
+        try {
+          const data = await api("/api/reader");
+          if (!read.isConnected || !data.html || !(data.remaining > 0)) throw Error();
+          const frame = element("iframe");
+          frame.title = "馨香守護會員閱讀區";
+          frame.setAttribute("sandbox","allow-scripts allow-popups");
+          frame.style.cssText = "width:100%;flex:1;border:0;background:white";
+          frame.srcdoc = data.html;
+          const panel = element("div");
+          panel.style.cssText = "position:fixed;inset:0;background:#faf8ef;display:flex;flex-direction:column;z-index:1000";
+          const back = element("button","member-secondary","返回會員中心");
+          back.onclick = () => openMember();
+          panel.append(back,frame);
+          overlay.replaceChildren(panel);
+          back.focus();
+          function expire(){
+            if (!panel.isConnected) return;
+            if (Date.now() >= deadline) closeMember();
+            else setTimeout(expire,Math.min(60000, deadline-Date.now()));
+          }
+          const deadline = Date.now()+data.remaining*1000;
+          expire();
+        } catch(e) {
+          info.textContent = e.status===403 ? "請聯絡管理員確認綁定、繳費及期限。" :
+            e.status===401 ? "登入已失效，請重新登入。" : "閱讀區維護中，請稍後再試，無須重複繳費。";
+          if(e.status===401) clearToken();
+        } finally { read.disabled=false; }
+      };
+      if (me.readerAvailable) status.append(info,read);
+      else status.append(element("b","","會員閱讀區維護中"),element("p","","目前無法閱讀，無須重複繳費或開通。"));
     } else if (membership.state === "payment_required") {
       status.append(
         element("b", "", "等待付款確認"),
@@ -155,7 +186,7 @@
     } else if (membership.state === "pending_review") {
       status.append(
         element("b", "", "LINE 名稱核對中"),
-        element("p", "", `系統未能唯一比對「${membership.submittedName || "你的 LINE 顯示名稱"}」，已自動送交管理員核對。`)
+        element("p", "", `請等待管理員核對「${membership.submittedName || "你的 LINE 顯示名稱"}」。`)
       );
     } else if (membership.state === "disabled") {
       status.append(
@@ -165,7 +196,7 @@
     } else {
       status.append(
         element("b", "", "正在比對 LINE 名稱"),
-        element("p", "", "系統會自動以你的 LINE 顯示名稱比對會員名單；若名稱不同或有同名者，將由管理員協助核對。")
+        element("p", "", "請聯絡管理員核對你的 LINE 帳號。")
       );
     }
     content.append(status);
@@ -217,7 +248,7 @@
     content.append(
       element("div", "member-kicker", "ADMIN REVIEW"),
       element("h2", "", "會員核對"),
-      element("p", "member-intro", "LINE 顯示名稱完全吻合且名單中只有一人時會自動綁定；這裡只處理名稱不同或重複的例外。")
+      element("p", "member-intro", "綁定前請另行確認本人身分，請勿只依 LINE 顯示名稱判斷。")
     );
 
     const requests = Array.isArray(dashboard.pendingRequests) ? dashboard.pendingRequests : [];
