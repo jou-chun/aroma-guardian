@@ -60,6 +60,22 @@
     }
   }
 
+  // Reader content is delivered as a sandboxed, self-contained document.
+  // Keep its interactions working without granting forms or same-origin access.
+  function prepareReaderHtml(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    for (const script of doc.querySelectorAll("script:not([src])")) {
+      script.textContent = script.textContent.replace(
+        'document.querySelector(".ask").onsubmit=e=>{e.preventDefault();answer(document.querySelector("#q").value)}',
+        'const ask=document.querySelector(".ask");const send=()=>answer(ask.querySelector("#q").value);ask.onsubmit=e=>{e.preventDefault();send()};const sendButton=ask.querySelector("button");sendButton.type="button";sendButton.onclick=send;ask.querySelector("#q").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();send()}}'
+      ).replace(
+        'region:"膝後",x:64,y:65',
+        'region:"膝後",x:36,y:65'
+      );
+    }
+    return "<!doctype html>\n" + doc.documentElement.outerHTML;
+  }
+
   function closeMember() {
     overlay.classList.add("hidden");
     overlay.setAttribute("aria-hidden", "true");
@@ -154,8 +170,9 @@
           const frame = element("iframe");
           frame.title = "馨香守護會員閱讀區";
           frame.setAttribute("sandbox","allow-scripts allow-popups");
-          frame.style.cssText = "width:100%;flex:1;border:0;background:white";
-          frame.srcdoc = data.html;
+          frame.width = String(document.documentElement.clientWidth);
+          frame.style.cssText = "display:block;width:100%;max-width:100%;min-width:0;min-height:0;flex:1 1 auto;border:0;background:white";
+          frame.srcdoc = prepareReaderHtml(data.html);
           const panel = element("div");
           panel.style.cssText = "position:fixed;inset:0;background:#faf8ef;display:flex;flex-direction:column;z-index:1000";
           const back = element("button","member-secondary","返回會員中心");
@@ -479,3 +496,4 @@
     return messages[code] || "登入未完成，請重新試一次。";
   }
 })();
+
