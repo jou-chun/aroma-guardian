@@ -64,6 +64,8 @@
   // Keep its interactions working without granting forms or same-origin access.
   function prepareReaderHtml(html) {
     const doc = new DOMParser().parseFromString(html, "text/html");
+    const viewport = doc.querySelector('meta[name="viewport"]');
+    if (viewport) viewport.content = `width=${document.documentElement.clientWidth},initial-scale=1`;
     for (const script of doc.querySelectorAll("script:not([src])")) {
       script.textContent = script.textContent.replace(
         'document.querySelector(".ask").onsubmit=e=>{e.preventDefault();answer(document.querySelector("#q").value)}',
