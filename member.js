@@ -74,12 +74,14 @@
       );
     }
     doc.documentElement.style.setProperty("--member-reader-width", `${width}px`);
+    doc.documentElement.style.setProperty("--member-reader-height", `${Math.max(240, document.documentElement.clientHeight - 48)}px`);
     const sizing = doc.createElement("style");
     sizing.textContent = `
       body{width:var(--member-reader-width);max-width:100%}
       main,.top,.footer,.overlay{container:member-reader / inline-size}
-      .overlay{right:auto;left:0;width:var(--member-reader-width);max-width:100%}
-      .launcher{right:auto;left:max(8px,calc(var(--member-reader-width) - 200px));max-width:calc(var(--member-reader-width) - 16px)}
+      .overlay{right:auto;bottom:auto;top:0;left:0;width:var(--member-reader-width);max-width:100%;height:var(--member-reader-height)}
+      .modal,.chat{max-height:calc(var(--member-reader-height) - 32px)}
+      .launcher{right:auto;bottom:auto;top:max(8px,calc(var(--member-reader-height) - 70px));left:max(8px,calc(var(--member-reader-width) - 200px));max-width:calc(var(--member-reader-width) - 16px)}
     `;
     doc.head.append(sizing);
     const resize = doc.createElement("script");
@@ -89,6 +91,9 @@
         const width = event.data.width;
         if (Number.isFinite(width) && width >= 240 && width <= 10000)
           document.documentElement.style.setProperty("--member-reader-width", width + "px");
+        const height = event.data.height;
+        if (Number.isFinite(height) && height >= 100 && height <= 10000)
+          document.documentElement.style.setProperty("--member-reader-height", height + "px");
       });
     `;
     doc.body.append(resize);
@@ -208,7 +213,7 @@
           panel.append(back,frame);
           overlay.replaceChildren(panel);
           const sendSize = () => frame.contentWindow?.postMessage({
-            type: "aroma-reader-size", width: frame.clientWidth
+            type: "aroma-reader-size", width: frame.clientWidth, height: frame.clientHeight
           }, "*");
           frame.addEventListener("load", sendSize);
           const readerResize = new ResizeObserver(sendSize);
