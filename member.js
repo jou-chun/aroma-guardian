@@ -64,8 +64,33 @@
   // Keep its interactions working without granting forms or same-origin access.
   function prepareReaderHtml(html) {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    const viewport = doc.querySelector('meta[name="viewport"]');
-    if (viewport) viewport.content = `width=${document.documentElement.clientWidth},initial-scale=1`;
+    const width = document.documentElement.clientWidth;
+    // Some mobile srcdoc frames retain a wider layout viewport than their host.
+    // Base breakpoints on the reader container so the document still fits.
+    for (const style of doc.querySelectorAll("style")) {
+      style.textContent = style.textContent.replace(
+        /@media\s*\(\s*max-width\s*:\s*(\d+)px\s*\)/g,
+        "@container member-reader (max-width:$1px)"
+      );
+    }
+    doc.documentElement.style.setProperty("--member-reader-width", `${width}px`);
+    const sizing = doc.createElement("style");
+    sizing.textContent = `
+      body{container:member-reader / inline-size;width:var(--member-reader-width);max-width:100%}
+      .overlay{right:auto;left:0;width:var(--member-reader-width);max-width:100%}
+      .launcher{right:auto;left:max(8px,calc(var(--member-reader-width) - 200px));max-width:calc(var(--member-reader-width) - 16px)}
+    `;
+    doc.head.append(sizing);
+    const resize = doc.createElement("script");
+    resize.textContent = `
+      window.addEventListener("message", event => {
+        if (event.source !== parent || event.data?.type !== "aroma-reader-size") return;
+        const width = event.data.width;
+        if (Number.isFinite(width) && width >= 240 && width <= 10000)
+          document.documentElement.style.setProperty("--member-reader-width", width + "px");
+      });
+    `;
+    doc.body.append(resize);
     for (const script of doc.querySelectorAll("script:not([src])")) {
       script.textContent = script.textContent.replace(
         'document.querySelector(".ask").onsubmit=e=>{e.preventDefault();answer(document.querySelector("#q").value)}',
@@ -181,6 +206,19 @@
           back.onclick = () => openMember();
           panel.append(back,frame);
           overlay.replaceChildren(panel);
+          const sendSize = () => frame.contentWindow?.postMessage({
+            type: "aroma-reader-size", width: frame.clientWidth
+          }, "*");
+          frame.addEventListener("load", sendSize);
+          const readerResize = new ResizeObserver(sendSize);
+          readerResize.observe(frame);
+          const readerRemoval = new MutationObserver(() => {
+            if (!panel.isConnected) {
+              readerResize.disconnect();
+              readerRemoval.disconnect();
+            }
+          });
+          readerRemoval.observe(overlay, { childList: true, subtree: true });
           back.focus();
           function expire(){
             if (!panel.isConnected) return;
