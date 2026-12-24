@@ -76,7 +76,8 @@
     doc.documentElement.style.setProperty("--member-reader-width", `${width}px`);
     const sizing = doc.createElement("style");
     sizing.textContent = `
-      body{container:member-reader / inline-size;width:var(--member-reader-width);max-width:100%}
+      body{width:var(--member-reader-width);max-width:100%}
+      main,.top,.footer,.overlay{container:member-reader / inline-size}
       .overlay{right:auto;left:0;width:var(--member-reader-width);max-width:100%}
       .launcher{right:auto;left:max(8px,calc(var(--member-reader-width) - 200px));max-width:calc(var(--member-reader-width) - 16px)}
     `;
