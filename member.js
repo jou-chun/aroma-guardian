@@ -77,7 +77,7 @@
     doc.documentElement.style.setProperty("--member-reader-height", `${Math.max(240, document.documentElement.clientHeight - 48)}px`);
     const sizing = doc.createElement("style");
     sizing.textContent = `
-      body{width:var(--member-reader-width);max-width:100%}
+      body{width:var(--member-reader-width);max-width:100%;padding-bottom:max(0px,calc(100vh - var(--member-reader-height)))}
       main,.top,.footer,.overlay{container:member-reader / inline-size}
       .overlay{right:auto;bottom:auto;top:0;left:0;width:var(--member-reader-width);max-width:100%;height:var(--member-reader-height)}
       .modal,.chat{max-height:calc(var(--member-reader-height) - 32px)}
