@@ -362,7 +362,9 @@
   async function openAdmin() {
     renderLoading();
     try {
-      const dashboard = await api("/api/admin/dashboard");
+      const response=await fetch("https://aroma-guardian-roster.rely1996.workers.dev/group",{headers:{authorization:"Bearer "+token},cache:"no-store",redirect:"error"});
+      if(!response.ok) throw Error("無法載入群組名單，請重新登入管理員帳號。");
+      const dashboard=await response.json();
       renderAdmin(dashboard);
     } catch (error) {
       const content = renderShell();
@@ -379,144 +381,80 @@
     }
   }
 
-  function renderAdmin(dashboard) {
-    const content = renderShell();
-    content.append(
-      element("div", "member-kicker", "ADMIN REVIEW"),
-      element("h2", "", "會員核對"),
-      element("p", "member-intro", "綁定前請另行確認本人身分，請勿只依 LINE 顯示名稱判斷。")
-    );
-
-    const requests = Array.isArray(dashboard.pendingRequests) ? dashboard.pendingRequests : [];
-    const members = Array.isArray(dashboard.members) ? dashboard.members : [];
-    const paidMembers = members.filter(member => member.paymentStatus === "paid");
-    const linkedMembers = members.filter(member => member.isLinked);
-    const unlinkedMembers = members.filter(member => !member.isLinked);
-    const summary = element("div", "member-admin-summary");
-    summary.append(
-      summaryItem(requests.length, "待核對"),
-      summaryItem(paidMembers.length, "已付款"),
-      summaryItem(linkedMembers.length, "已綁定"),
-      summaryItem(unlinkedMembers.length, "未綁定")
-    );
-    content.append(summary);
-
-    const admin = element("div", "member-admin");
-    if (!requests.length) {
-      admin.append(note("目前沒有等待核對的姓名申請。"));
-    } else {
-      const availableMembers = members.filter(member => !member.isLinked);
-      requests.forEach(request => admin.append(buildReviewCard(request, availableMembers)));
-    }
-
-    const waitingPayment = members.filter(member => member.accessStatus === "payment_required");
-    if (waitingPayment.length) {
-      waitingPayment.sort((a,b)=>Number(b.id)-Number(a.id));
-      const heading=element("h3","","等待付款確認");
-      const search=element("input");
-      search.type="search";
-      search.placeholder="搜尋待開通姓名，可只輸入一兩個字";
-      search.setAttribute("aria-label","搜尋待開通姓名");
-      search.style.cssText="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #739a83;font:inherit";
-      const count=element("div","member-intro");
-      count.setAttribute("aria-live","polite");
-      const list = element("div", "member-list");
-      waitingPayment.forEach(member => {
-        const row = element("div", "member-list-row");
-        const text = element("div");
-        text.append(
-          element("b", "", member.formalName),
-          element("span", "", `支持費 NT$${Number(member.supportAmount).toLocaleString("zh-TW")} · ${member.isLinked ? "已綁定 LINE" : "尚未綁定"}`)
-        );
-        const paid = element("button", "member-mini", "確認已付款");
-        paid.type = "button";
-        paid.addEventListener("click", () => updatePayment(member.id, paid));
-        row.append(text, paid);
+  function renderAdmin({members, pendingRequests}) {
+    const content=renderShell();
+    const paid=m=>m.paymentStatus==="paid";
+    const pending=m=>!m.unmatched&&!paid(m);
+    const groups=[
+      ["LINE 群組",()=>true],["已付款",paid],["未確認付款",pending],["待核對姓名",m=>m.unmatched],
+      ["已綁定 LINE",m=>m.isLinked],["未綁定 LINE",m=>!m.unmatched&&!m.isLinked]
+    ];
+    const field="box-sizing:border-box;width:100%;padding:12px;border-radius:12px;border:1px solid #739a83;font:inherit;background:white;color:#254839;margin:4px 0";
+    const search=element("input");
+    search.type="search";
+    search.placeholder="搜尋群組暱稱或登記姓名";
+    search.setAttribute("aria-label",search.placeholder);
+    search.style.cssText=field;
+    const scope=element("select");
+    scope.style.cssText=field;
+    scope.setAttribute("aria-label","群組名單分類");
+    const summary=element("div","member-admin-summary");
+    groups.forEach(([label,test],i)=>{
+      const n=members.filter(test).length;
+      scope.add(new Option(label+"（"+n+" 人）",String(i)));
+      if(i<4)summary.append(summaryItem(n,label));
+    });
+    content.append(element("h2","","LINE 群組會員核對"),summary,
+      element("p","member-intro","依群組截圖整理。待核對姓名者尚未對到會員紀錄，付款狀態未知。"),search,scope);
+    const admin=element("div","member-admin");
+    const list=element("div","member-list");
+    list.style.maxHeight="42vh";
+    list.style.overflowY="auto";
+    const count=element("div","member-intro");
+    count.setAttribute("aria-live","polite");
+    function refresh(){
+      const q=search.value.replace(/\s/g,"").toLowerCase();
+      const shown=members.filter(m=>groups[scope.selectedIndex][1](m)&&[m.alias,m.formalName].some(n=>n&&n.replace(/\s/g,"").toLowerCase().includes(q)));
+      shown.sort((a,b)=>(b.id||0)-(a.id||0));
+      count.textContent=shown.length?"顯示 "+shown.length+" 人":"此分類找不到符合的群組成員";
+      list.replaceChildren();
+      list.scrollTop=0;
+      for(const m of shown){
+        const row=element("div","member-list-row");
+        row.style.flexWrap="wrap";
+        const text=element("div");
+        text.style.cssText="min-width:0;flex:1 1 145px;overflow-wrap:anywhere";
+        const title=m.formalName&&m.formalName!==m.alias?m.formalName+"（"+m.alias+"）":m.alias;
+        text.append(element("b","",title));
+        if(m.unmatched)text.append(element("span","","待核對姓名 · 付款狀態未知"));
+        else {
+          const tier=m.tierLabel||(Number(m.supportAmount)===100?"乳香會員":"檸檬會員");
+          const expiry=formatDate(m.expiresAt);
+          text.append(element("span","",paid(m)?tier+" · 已付款"+(expiry?" · 到期 "+expiry:""):"未確認付款"));
+          text.append(element("span","",(m.isLinked?"已綁定 LINE":"未綁定 LINE")+(paid(m)?"":" · "+tier+" NT$"+m.supportAmount)));
+        }
+        row.append(text);
+        if(pending(m)&&m.accessStatus==="payment_required"){
+          const action=element("button","member-mini","確認已付款");
+          action.type="button";
+          action.onclick=()=>updatePayment(m.id,action);
+          row.append(action);
+        }
         list.append(row);
-      });
-      const rows=Array.from(list.children);
-      const groupIds=new Set([22,19,157,126,95,60,213,32,94,226,234,169,210,216,61,119,139,121,154,80,83,6,116,45,158,102,39,92,113,48,18,201,96,97,166,232,194,191,178,200,29,152,52,227,153,233]);
-      const more=element("button","member-secondary");
-      more.type="button";
-      let expanded=false;
-      const refresh=()=>{
-        const q=search.value.replace(/\s/g,"").toLowerCase();
-        let n=0;
-        rows.forEach((row,i)=>{
-          const m=waitingPayment[i], id=Number(m.id);
-          const match=q ? (m.formalName||"").replace(/\s/g,"").toLowerCase().includes(q) : id>=238||groupIds.has(id);
-          if(match)n++;
-          row.style.display=match&&(expanded||n<=8)?"":"none";
-        });
-        count.textContent=q ? (n?"搜尋結果 "+n+" 人":"查無待確認紀錄，請核對姓名或查看已付款名單。") :
-          (n?"群組與新登記 · 顯示 "+(expanded?n:Math.min(n,8))+" / "+n+" 人":"目前群組無待確認會員。");
-        more.style.display=n>8?"":"none";
-        more.textContent=expanded?"收起名單":"再顯示 "+(n-8)+" 人";
-      };
-      search.placeholder="搜尋姓名（含舊名單）";
-      search.oninput=()=>{expanded=false;refresh()};
-      more.onclick=()=>{expanded=!expanded;refresh();if(!expanded)heading.scrollIntoView()};
-      refresh();
-      admin.append(heading,search,count,list,more);
+      }
     }
-
-    for(const [title,items,empty] of [
-      ["已付款名單",paidMembers,"目前沒有已付款會員。"],
-      ["已綁定 LINE 名單",linkedMembers,"目前沒有已綁定 LINE 的會員。"],
-      ["尚未綁定 LINE 名單",unlinkedMembers,"目前所有會員都已完成 LINE 綁定。"]
-    ]){
-      const fold=element("details");
-      const label=element("summary","",title+"（"+items.length+" 人）");
-      label.style.cssText="cursor:pointer;padding:12px;font-weight:600";
-      fold.append(label,buildMemberTable(title,items,empty));
-      admin.append(fold);
+    search.oninput=scope.onchange=refresh;
+    refresh();
+    admin.append(count,list);
+    if(pendingRequests.length){
+      const available=members.filter(m=>!m.unmatched&&!m.isLinked);
+      admin.append(element("h3","","待核對 LINE 申請"),note("請核對本人身分後再綁定。"));
+      pendingRequests.forEach(r=>admin.append(buildReviewCard(r,available)));
     }
     content.append(admin);
-    const actions = element("div", "member-actions");
-    const back = element("button", "member-secondary", "返回會員中心");
-    back.type = "button";
-    back.addEventListener("click", () => openMember());
-    actions.append(back);
-    content.append(actions);
-  }
-
-  function buildMemberTable(title, members, emptyMessage) {
-    const section = element("section", "member-admin-section");
-    const heading = element("div", "member-admin-section-head");
-    heading.append(element("h3", "", title), element("span", "", `${members.length} 人`));
-    section.append(heading);
-    if (!members.length) {
-      section.append(note(emptyMessage));
-      return section;
-    }
-
-    const table = element("div", "member-admin-table");
-    table.setAttribute("role", "table");
-    table.setAttribute("aria-label", title);
-    const header = element("div", "member-admin-table-row member-admin-table-head");
-    header.setAttribute("role", "row");
-    ["會員姓名", "等級", "付款", "LINE", "資格到期"].forEach(label => {
-      const cell = element("b", "", label);
-      cell.setAttribute("role", "columnheader");
-      header.append(cell);
-    });
-    table.append(header);
-    members.forEach(member => {
-      const row = element("div", "member-admin-table-row");
-      row.setAttribute("role", "row");
-      const cells = [
-        element("span", "member-admin-name", member.formalName),
-        element("span", "", member.tierLabel || (Number(member.supportAmount) === 100 ? "乳香會員" : "檸檬會員")),
-        element("span", "", member.paymentStatus === "paid" ? "已付款" : `待付款 NT$${Number(member.supportAmount || 0).toLocaleString("zh-TW")}`),
-        element("span", "", member.isLinked ? "已綁定" : "未綁定"),
-        element("span", "", formatDate(member.expiresAt) || "尚未開始")
-      ];
-      cells.forEach(cell => cell.setAttribute("role", "cell"));
-      row.append(...cells);
-      table.append(row);
-    });
-    section.append(table);
-    return section;
+    const back=element("button","member-secondary","返回會員中心");
+    back.onclick=()=>openMember();
+    content.append(back);
   }
 
   function buildReviewCard(request, members) {
