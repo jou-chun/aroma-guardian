@@ -96,7 +96,7 @@
           document.documentElement.style.setProperty("--member-reader-height", height + "px");
       });
     `;
-    resize.textContent += "\nwindow.addEventListener('DOMContentLoaded', " + mountHeadCare.toString() + ");";
+    resize.textContent += "\nwindow.addEventListener('DOMContentLoaded', " + mountSeries.toString() + ");";
     doc.body.append(resize);
     for (const script of doc.querySelectorAll("script:not([src])")) {
       script.textContent = script.textContent.replace(
@@ -110,11 +110,22 @@
     return "<!doctype html>\n" + doc.documentElement.outerHTML;
   }
 
-  function mountHeadCare() {
+  function mountSeries() {
+    for(const foot of [false,true]){
     const card = document.createElement("div");
     card.style.cssText="box-sizing:border-box;width:100%;margin:16px auto;padding:14px 18px;background:#edf6ed;color:#244c38;border:1px solid #c6ddcd;border-radius:18px;grid-column:1/-1";
     card.innerHTML='<div style="font-size:14px;color:#43664f">經絡芳香照護</div><div style="font-size:21px;font-weight:700;margin:4px 0 10px">頭部經絡與芳香頭療</div><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between"><strong style="font-size:18px">第一集｜認識頭部經絡走向</strong><button type="button" style="border:0;border-radius:24px;background:#285b43;color:white;padding:10px 20px;cursor:pointer;font-size:16px">▶ 觀看影片 · 15 秒</button></div><div aria-live="polite"></div><div style="font-size:15px;line-height:1.75;margin-top:10px">先看頭頂正中，再看兩側與耳後。影片為 AI 生成示意，經絡標示可能有誤，請勿依圖找穴或按壓。</div><details style="margin-top:8px;line-height:1.8"><summary style="cursor:pointer;font-weight:600">本集導讀｜從頭頂看到耳後</summary><p>依中醫經絡理論，督脈經過頭頂正中，足太陽膀胱經在正中線兩側向後延伸。轉到頭側，足少陽膽經繞行耳周，手少陽三焦經也經過耳後。影片中的「肝膽經」並非單一經脈的標準名稱。</p><p>日常放鬆時，先讓雙肩自然垂下，感受頭皮的鬆緊。喜歡香氣的話，可把聞香紙放在舒適的距離，輕輕聞香。避免把未稀釋的精油直接塗在頭皮上，若有不適就停止。</p></details>';
+    if(foot){
+      card.style.background="#fff6e9";
+      card.style.borderColor="#ead7bc";
+      card.children[1].textContent="足部保暖與湧泉穴";
+      card.querySelector("strong").textContent="第二集｜寒流來了，腳底湧泉穴保暖";
+      card.children[4].textContent="天冷時，跟著影片用掌心輕柔搓暖腳底，再穿上乾爽的襪子。";
+      card.querySelector("details").innerHTML="<summary style='cursor:pointer;font-weight:600'>本集導讀｜湧泉穴在哪裡？</summary><p>輕輕蜷起腳趾，看看腳底前段的凹陷。從第二、三腳趾間的趾縫連到腳跟，湧泉穴約在這條線前段三分之一處。</p><p>雙手乾搓也可以。使用精油前請依產品標示適當稀釋，避開傷口。腳底若有麻木、紅腫或疼痛，請先暫停按摩。穿襪前擦掉多餘的油，避免滑倒。</p>";
+    }
     const button=card.querySelector("button"), area=card.querySelector("[aria-live]");
+    const label=foot?"▶ 觀看影片 · 25 秒":"▶ 觀看影片 · 15 秒";
+    button.textContent=label;
     const main=document.querySelector("main");
     if(main) main.prepend(card);
     else document.body.prepend(card);
@@ -124,7 +135,7 @@
       area.replaceChildren();
       if(url) URL.revokeObjectURL(url);
       url=null;
-      button.textContent="▶ 觀看影片 · 15 秒";
+      button.textContent=label;
     }
     window.addEventListener("pagehide",close);
     button.onclick=()=>{
@@ -142,15 +153,16 @@
         }
         const video=document.createElement("video");
         video.controls=video.playsInline=true;
-        video.setAttribute("aria-label","第一集｜認識頭部經絡走向");
+        video.setAttribute("aria-label",card.querySelector("strong").textContent);
         video.style.cssText="display:block;width:100%;height:auto;max-height:60vh;margin:14px auto 0;border-radius:12px;background:#172b24";
         video.src=url=URL.createObjectURL(data);
         area.replaceChildren(video);
         button.textContent="收起影片";
         video.play().catch(()=>{});
       };
-      parent.postMessage({type:"head-care-video"},"*",[channel.port2]);
+      parent.postMessage({type:"series-video",foot},"*",[channel.port2]);
     };
+    }
   }
 
   function closeMember() {
@@ -263,12 +275,12 @@
           const readerResize = new ResizeObserver(sendSize);
           readerResize.observe(frame);
           const serveVideo=async event=>{
-            if(event.source!==frame.contentWindow || event.data?.type!=="head-care-video" || !frame.isConnected) return;
+            if(event.source!==frame.contentWindow || event.data?.type!=="series-video" || !frame.isConnected) return;
             const port=event.ports[0];
             if(!port) return;
             try {
               if(!token || Date.now()>=deadline) throw Error();
-              const response=await fetch("https://aroma-guardian-video.rely1996.workers.dev/head-care.mp4",{
+              const response=await fetch("https://aroma-guardian-video.rely1996.workers.dev/"+(event.data.foot===true?"yongquan.mp4":"head-care.mp4"),{
                 headers:{authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)
               });
               if(!response.ok || !response.headers.get("content-type")?.startsWith("video/")) throw Error();
