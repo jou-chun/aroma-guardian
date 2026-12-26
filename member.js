@@ -241,6 +241,47 @@
       };
       if (me.readerAvailable) status.append(info,read);
       else status.append(element("b","","會員閱讀區維護中"),element("p","","目前無法閱讀，無須重複繳費或開通。"));
+      const watch = element("button","member-secondary","觀看頭療影片 · 15 秒");
+      const area = element("div","");
+      area.setAttribute("aria-live","polite");
+      status.append(watch,area);
+      watch.onclick = async () => {
+        if (area.querySelector("video")) { clear(); return; }
+        watch.disabled=true;
+        area.textContent="正在核對會員資格…";
+        const session=token;
+        let url;
+        const observer=new MutationObserver(()=>{
+          if (!watch.isConnected || overlay.classList.contains("hidden")) clear();
+        });
+        function clear(){
+          observer.disconnect();
+          area.querySelector("video")?.pause();
+          area.replaceChildren();
+          if(url) URL.revokeObjectURL(url);
+          watch.textContent="觀看頭療影片 · 15 秒";
+        }
+        try {
+          const response=await fetch("https://aroma-guardian-video.rely1996.workers.dev/head-care.mp4",{
+            headers:{authorization:"Bearer "+session},cache:"no-store",redirect:"error"
+          });
+          if (!response.ok || !response.headers.get("content-type")?.startsWith("video/")) throw Error();
+          const blob=await response.blob();
+          if (!watch.isConnected || token!==session || overlay.classList.contains("hidden")) return clear();
+          const video=document.createElement("video");
+          video.controls=video.playsInline=true;
+          video.setAttribute("aria-label","頭療影片");
+          video.style.cssText="display:block;width:100%;max-height:55dvh;margin:12px auto;border-radius:14px;background:#172b24";
+          video.src=url=URL.createObjectURL(blob);
+          area.replaceChildren(video);
+          watch.textContent="關閉影片";
+          observer.observe(overlay,{attributes:true,childList:true,subtree:true});
+          video.play().catch(()=>{});
+        } catch {
+          clear();
+          area.textContent="目前無法播放，請確認會員期限或重新登入後再試。";
+        } finally { watch.disabled=false; }
+      };
     } else if (membership.state === "payment_required") {
       status.append(
         element("b", "", "等待付款確認"),
