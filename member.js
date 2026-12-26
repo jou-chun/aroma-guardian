@@ -96,6 +96,7 @@
           document.documentElement.style.setProperty("--member-reader-height", height + "px");
       });
     `;
+    resize.textContent += "\nwindow.addEventListener('DOMContentLoaded', " + mountHeadCare.toString() + ");";
     doc.body.append(resize);
     for (const script of doc.querySelectorAll("script:not([src])")) {
       script.textContent = script.textContent.replace(
@@ -107,6 +108,49 @@
       );
     }
     return "<!doctype html>\n" + doc.documentElement.outerHTML;
+  }
+
+  function mountHeadCare() {
+    const card = document.createElement("div");
+    card.style.cssText="box-sizing:border-box;width:100%;margin:16px auto;padding:14px 18px;background:#edf6ed;color:#244c38;border:1px solid #c6ddcd;border-radius:18px;grid-column:1/-1";
+    card.innerHTML='<div style="font-size:14px;color:#43664f">經絡芳香照護</div><div style="font-size:21px;font-weight:700;margin:4px 0 10px">頭部經絡與芳香頭療</div><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between"><strong style="font-size:18px">第一集｜認識頭部經絡走向</strong><button type="button" style="border:0;border-radius:24px;background:#285b43;color:white;padding:10px 20px;cursor:pointer;font-size:16px">▶ 觀看影片 · 15 秒</button></div><div aria-live="polite"></div><div style="font-size:15px;line-height:1.75;margin-top:10px">先看頭頂正中，再看兩側與耳後。影片為 AI 生成示意，經絡標示可能有誤，請勿依圖找穴或按壓。</div><details style="margin-top:8px;line-height:1.8"><summary style="cursor:pointer;font-weight:600">本集導讀｜從頭頂看到耳後</summary><p>依中醫經絡理論，督脈經過頭頂正中，足太陽膀胱經在正中線兩側向後延伸。轉到頭側，足少陽膽經繞行耳周，手少陽三焦經也經過耳後。影片中的「肝膽經」並非單一經脈的標準名稱。</p><p>日常放鬆時，先讓雙肩自然垂下，感受頭皮的鬆緊。喜歡香氣的話，可把聞香紙放在舒適的距離，輕輕聞香。避免把未稀釋的精油直接塗在頭皮上，若有不適就停止。</p></details>';
+    const button=card.querySelector("button"), area=card.querySelector("[aria-live]");
+    const main=document.querySelector("main");
+    if(main) main.prepend(card);
+    else document.body.prepend(card);
+    let url;
+    function close(){
+      area.querySelector("video")?.pause();
+      area.replaceChildren();
+      if(url) URL.revokeObjectURL(url);
+      url=null;
+      button.textContent="▶ 觀看影片 · 15 秒";
+    }
+    window.addEventListener("pagehide",close);
+    button.onclick=()=>{
+      if(url) return close();
+      const channel=new MessageChannel();
+      button.disabled=true;
+      button.textContent="載入中…";
+      channel.port1.onmessage=({data})=>{
+        channel.port1.close();
+        button.disabled=false;
+        if(!data){
+          close();
+          area.textContent="影片暫時無法播放，請重新登入後再試。";
+          return;
+        }
+        const video=document.createElement("video");
+        video.controls=video.playsInline=true;
+        video.setAttribute("aria-label","第一集｜認識頭部經絡走向");
+        video.style.cssText="display:block;width:100%;height:auto;max-height:60vh;margin:14px auto 0;border-radius:12px;background:#172b24";
+        video.src=url=URL.createObjectURL(data);
+        area.replaceChildren(video);
+        button.textContent="收起影片";
+        video.play().catch(()=>{});
+      };
+      parent.postMessage({type:"head-care-video"},"*",[channel.port2]);
+    };
   }
 
   function closeMember() {
@@ -218,8 +262,25 @@
           frame.addEventListener("load", sendSize);
           const readerResize = new ResizeObserver(sendSize);
           readerResize.observe(frame);
+          const serveVideo=async event=>{
+            if(event.source!==frame.contentWindow || event.data?.type!=="head-care-video" || !frame.isConnected) return;
+            const port=event.ports[0];
+            if(!port) return;
+            try {
+              if(!token || Date.now()>=deadline) throw Error();
+              const response=await fetch("https://aroma-guardian-video.rely1996.workers.dev/head-care.mp4",{
+                headers:{authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)
+              });
+              if(!response.ok || !response.headers.get("content-type")?.startsWith("video/")) throw Error();
+              const blob=await response.blob();
+              if(frame.isConnected && Date.now()<deadline) port.postMessage(blob);
+            } catch {port.postMessage(null);}
+            finally {port.close();}
+          };
+          window.addEventListener("message",serveVideo);
           const readerRemoval = new MutationObserver(() => {
             if (!panel.isConnected) {
+              window.removeEventListener("message",serveVideo);
               readerResize.disconnect();
               readerRemoval.disconnect();
             }
@@ -241,47 +302,6 @@
       };
       if (me.readerAvailable) status.append(info,read);
       else status.append(element("b","","會員閱讀區維護中"),element("p","","目前無法閱讀，無須重複繳費或開通。"));
-      const watch = element("button","member-secondary","觀看頭療影片 · 15 秒");
-      const area = element("div","");
-      area.setAttribute("aria-live","polite");
-      status.append(watch,area);
-      watch.onclick = async () => {
-        if (area.querySelector("video")) { clear(); return; }
-        watch.disabled=true;
-        area.textContent="正在核對會員資格…";
-        const session=token;
-        let url;
-        const observer=new MutationObserver(()=>{
-          if (!watch.isConnected || overlay.classList.contains("hidden")) clear();
-        });
-        function clear(){
-          observer.disconnect();
-          area.querySelector("video")?.pause();
-          area.replaceChildren();
-          if(url) URL.revokeObjectURL(url);
-          watch.textContent="觀看頭療影片 · 15 秒";
-        }
-        try {
-          const response=await fetch("https://aroma-guardian-video.rely1996.workers.dev/head-care.mp4",{
-            headers:{authorization:"Bearer "+session},cache:"no-store",redirect:"error"
-          });
-          if (!response.ok || !response.headers.get("content-type")?.startsWith("video/")) throw Error();
-          const blob=await response.blob();
-          if (!watch.isConnected || token!==session || overlay.classList.contains("hidden")) return clear();
-          const video=document.createElement("video");
-          video.controls=video.playsInline=true;
-          video.setAttribute("aria-label","頭療影片");
-          video.style.cssText="display:block;width:100%;max-height:55dvh;margin:12px auto;border-radius:14px;background:#172b24";
-          video.src=url=URL.createObjectURL(blob);
-          area.replaceChildren(video);
-          watch.textContent="關閉影片";
-          observer.observe(overlay,{attributes:true,childList:true,subtree:true});
-          video.play().catch(()=>{});
-        } catch {
-          clear();
-          area.textContent="目前無法播放，請確認會員期限或重新登入後再試。";
-        } finally { watch.disabled=false; }
-      };
     } else if (membership.state === "payment_required") {
       status.append(
         element("b", "", "等待付款確認"),
