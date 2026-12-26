@@ -435,27 +435,42 @@
         list.append(row);
       });
       const rows=Array.from(list.children);
-      search.oninput=()=>{
+      const groupIds=new Set([22,19,157,126,95,60,213,32,94,226,234,169,210,216,61,119,139,121,154,80,83,6,116,45,158,102,39,92,113,48,18,201,96,97,166,232,194,191,178,200,29,152,52,227,153,233]);
+      const more=element("button","member-secondary");
+      more.type="button";
+      let expanded=false;
+      const refresh=()=>{
         const q=search.value.replace(/\s/g,"").toLowerCase();
         let n=0;
         rows.forEach((row,i)=>{
-          const m=waitingPayment[i];
-          const show=[m.formalName].some(name=>name&&name.replace(/\s/g,"").toLowerCase().includes(q));
-          row.style.display=show?"":"none";
-          if(show)n++;
+          const m=waitingPayment[i], id=Number(m.id);
+          const match=q ? (m.formalName||"").replace(/\s/g,"").toLowerCase().includes(q) : id>=238||groupIds.has(id);
+          if(match)n++;
+          row.style.display=match&&(expanded||n<=8)?"":"none";
         });
-        count.textContent=n?"顯示 "+n+" 人 · 新登記在前":"查無待確認紀錄，請核對姓名或查看已付款名單。";
+        count.textContent=q ? (n?"搜尋結果 "+n+" 人":"查無待確認紀錄，請核對姓名或查看已付款名單。") :
+          (n?"群組與新登記 · 顯示 "+(expanded?n:Math.min(n,8))+" / "+n+" 人":"目前群組無待確認會員。");
+        more.style.display=n>8?"":"none";
+        more.textContent=expanded?"收起名單":"再顯示 "+(n-8)+" 人";
       };
-      search.oninput();
-      admin.append(heading,search,count,list);
+      search.placeholder="搜尋姓名（含舊名單）";
+      search.oninput=()=>{expanded=false;refresh()};
+      more.onclick=()=>{expanded=!expanded;refresh();if(!expanded)heading.scrollIntoView()};
+      refresh();
+      admin.append(heading,search,count,list,more);
     }
 
-    admin.append(
-      buildMemberTable("已付款名單", paidMembers, "目前沒有已付款會員。"),
-      buildMemberTable("已綁定 LINE 名單", linkedMembers, "目前沒有已綁定 LINE 的會員。"),
-      buildMemberTable("尚未綁定 LINE 名單", unlinkedMembers, "目前所有會員都已完成 LINE 綁定。")
-    );
-
+    for(const [title,items,empty] of [
+      ["已付款名單",paidMembers,"目前沒有已付款會員。"],
+      ["已綁定 LINE 名單",linkedMembers,"目前沒有已綁定 LINE 的會員。"],
+      ["尚未綁定 LINE 名單",unlinkedMembers,"目前所有會員都已完成 LINE 綁定。"]
+    ]){
+      const fold=element("details");
+      const label=element("summary","",title+"（"+items.length+" 人）");
+      label.style.cssText="cursor:pointer;padding:12px;font-weight:600";
+      fold.append(label,buildMemberTable(title,items,empty));
+      admin.append(fold);
+    }
     content.append(admin);
     const actions = element("div", "member-actions");
     const back = element("button", "member-secondary", "返回會員中心");
