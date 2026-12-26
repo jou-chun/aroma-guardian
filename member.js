@@ -411,7 +411,15 @@
 
     const waitingPayment = members.filter(member => member.accessStatus === "payment_required");
     if (waitingPayment.length) {
-      admin.append(element("h3", "", "等待付款確認"));
+      waitingPayment.sort((a,b)=>Number(b.id)-Number(a.id));
+      const heading=element("h3","","等待付款確認");
+      const search=element("input");
+      search.type="search";
+      search.placeholder="搜尋待開通姓名，可只輸入一兩個字";
+      search.setAttribute("aria-label","搜尋待開通姓名");
+      search.style.cssText="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #739a83;font:inherit";
+      const count=element("div","member-intro");
+      count.setAttribute("aria-live","polite");
       const list = element("div", "member-list");
       waitingPayment.forEach(member => {
         const row = element("div", "member-list-row");
@@ -426,7 +434,20 @@
         row.append(text, paid);
         list.append(row);
       });
-      admin.append(list);
+      const rows=Array.from(list.children);
+      search.oninput=()=>{
+        const q=search.value.replace(/\s/g,"").toLowerCase();
+        let n=0;
+        rows.forEach((row,i)=>{
+          const m=waitingPayment[i];
+          const show=[m.formalName].some(name=>name&&name.replace(/\s/g,"").toLowerCase().includes(q));
+          row.style.display=show?"":"none";
+          if(show)n++;
+        });
+        count.textContent=n?"顯示 "+n+" 人 · 新登記在前":"查無待確認紀錄，請核對姓名或查看已付款名單。";
+      };
+      search.oninput();
+      admin.append(heading,search,count,list);
     }
 
     admin.append(
